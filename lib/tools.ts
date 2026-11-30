@@ -1,10 +1,11 @@
 import { Worker } from 'node:worker_threads'
 import type { WebFetchResponse, WebSearchRequest } from 'ollama'
+import { currentDateTime, isValidTimeZone } from './datetime'
 import type { OllamaClient } from './ollama'
 import { CALCULATE, GET_CURRENT_DATETIME, TOOL_DEFINITIONS, WEB_FETCH, WEB_SEARCH } from './tool-definitions'
 import type { ToolCallRecord } from './types'
 
-export { TOOL_DEFINITIONS }
+export { currentDateTime, isValidTimeZone, TOOL_DEFINITIONS }
 
 /** Limits for one calculation, so runaway expressions such as `zeros(1e5, 1e5)` can't hang or crash the server. */
 export const CALCULATION_TIMEOUT_MS = 5_000
@@ -89,43 +90,6 @@ async function webFetch(args: Record<string, unknown>, ctx: ToolContext): Promis
     links.length ? `\nLinks:\n${links.map((l) => `- ${l}`).join('\n')}` : '',
   ].join('\n')
   return text
-}
-
-export function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-GB', { timeZone })
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function currentDateTime(timeZone: string, now: Date): Record<string, string | number> {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-      timeZoneName: 'longOffset',
-    })
-      .formatToParts(now)
-      .map((p) => [p.type, p.value]),
-  )
-  const offset = parts.timeZoneName === 'GMT' ? '+00:00' : String(parts.timeZoneName).replace('GMT', '')
-  return {
-    timezone: timeZone,
-    local_iso: `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset}`,
-    local: new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'long' }).format(now),
-    day_of_week: new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long' }).format(now),
-    utc_offset: offset,
-    utc_iso: now.toISOString(),
-    unix_seconds: Math.floor(now.getTime() / 1000),
-  }
 }
 
 function datetime(args: Record<string, unknown>, ctx: ToolContext): string {

@@ -10,6 +10,10 @@ import { signIn, type TestSession } from '../helpers/auth'
 import { chunk, createFakeOllama, HttpError, type FakeOllama } from '../helpers/fake-ollama'
 import { makeTempDataDir } from '../helpers/temp-data'
 
+/** A user message as the model sees it: stamped with when it was sent. */
+const stamped = (text: string, zone = 'UTC') =>
+  expect.stringMatching(new RegExp(`^\\[Sent \\w+ \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d\\d:\\d\\d \\(${zone}\\)\\]\\n${text}$`))
+
 const holder = vi.hoisted(() => ({ fake: undefined as FakeOllama | undefined, backends: [] as string[] }))
 vi.mock('@/lib/ollama', () => ({
   getOllamaClient: (backend = 'cloud') => {
@@ -99,7 +103,7 @@ describe('a recurring run', () => {
       think: 'high',
       messages: [
         { role: 'system', content: 'Be brief.' },
-        { role: 'user', content: 'Daily news' },
+        { role: 'user', content: stamped('Daily news', 'Asia/Tokyo') },
       ],
     })
     const saved = await conversations().get(after.conversationId!)

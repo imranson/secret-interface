@@ -20,7 +20,9 @@ async function generateReport(schedule: Schedule, signal: AbortSignal): Promise<
   const host = hostFor(config, backend)
   const model = normalizeModelName(schedule.model || (await defaultModelFor(backend)), host)
   if (!model) throw new Error(`No model available at ${host}.`)
-  const history: ChatMessage[] = [{ role: 'user', content: schedule.prompt, created_at: new Date().toISOString() }]
+  const history: ChatMessage[] = [
+    { role: 'user', content: schedule.prompt, created_at: new Date().toISOString(), timezone: schedule.rule.timezone },
+  ]
   const output: ChatMessage[] = []
   const events = runAgent({
     client: getOllamaClient(backend),

@@ -65,7 +65,7 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
   while (!signal?.aborted) {
     const request: ChatRequest & { stream: true } = {
       model,
-      messages: toOllamaMessages(opts.systemPrompt, [...opts.history, ...output]),
+      messages: toOllamaMessages(opts.systemPrompt, [...opts.history, ...output], opts.timeZone),
       stream: true,
       ...(think !== undefined && { think: think as ChatRequest['think'] }),
       ...(tools.length > 0 && { tools }),

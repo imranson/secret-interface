@@ -10,6 +10,10 @@ import { signIn, type TestSession } from '../helpers/auth'
 import { chunk, createFakeOllama, HttpError, type FakeOllama } from '../helpers/fake-ollama'
 import { makeTempDataDir } from '../helpers/temp-data'
 
+/** A user message as the model sees it: stamped with when it was sent. */
+const stamped = (text: string, zone = 'UTC') =>
+  expect.stringMatching(new RegExp(`^\\[Sent \\w+ \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d\\d:\\d\\d \\(${zone}\\)\\]\\n${text}$`))
+
 const holder = vi.hoisted(() => ({ fake: undefined as FakeOllama | undefined, backends: [] as string[] }))
 vi.mock('@/lib/ollama', () => ({
   getOllamaClient: (backend = 'cloud') => {
@@ -81,7 +85,7 @@ describe('POST /api/chat', () => {
     expect(request).toMatchObject({ model: 'kimi-k2.6', stream: true, think: true, tools: TOOL_DEFINITIONS })
     expect(request.messages).toEqual([
       { role: 'system', content: DEFAULT_SYSTEM_PROMPT },
-      { role: 'user', content: 'Say hello' },
+      { role: 'user', content: stamped('Say hello') },
     ])
 
     const saved = await readConversation(start.conversation.id)
@@ -140,9 +144,9 @@ describe('POST /api/chat', () => {
 
     expect(holder.fake!.requests[1]).toMatchObject({ model: 'gpt-oss:120b', think: 'low' })
     expect(holder.fake!.requests[1].messages!.slice(1)).toEqual([
-      { role: 'user', content: 'First question' },
+      { role: 'user', content: stamped('First question') },
       { role: 'assistant', content: 'First answer' },
-      { role: 'user', content: 'Second question' },
+      { role: 'user', content: stamped('Second question') },
     ])
     const saved = await readConversation(id)
     expect(saved.messages).toHaveLength(4)
@@ -163,7 +167,7 @@ describe('POST /api/chat', () => {
     expect(edited[0]).toMatchObject({ type: 'start', conversation: { id } })
 
     // Ollama saw only the revised message, not the two old turns.
-    expect(holder.fake!.requests[2].messages!.slice(1)).toEqual([{ role: 'user', content: 'First question, revised' }])
+    expect(holder.fake!.requests[2].messages!.slice(1)).toEqual([{ role: 'user', content: stamped('First question, revised') }])
 
     const saved = await readConversation(id)
     expect(saved.messages).toHaveLength(2)
@@ -193,6 +197,10 @@ describe('POST /api/chat', () => {
     const stream = await events(await post({ message: 'What day is it?', timezone: 'Asia/Tokyo' }))
     const result = stream.find((e) => e.type === 'tool_result') as Extract<StreamEvent, { type: 'tool_result' }>
     expect(JSON.parse(result.content).timezone).toBe('Asia/Tokyo')
+    // The user message keeps the zone it was sent from and reaches the model stamped with that local time.
+    expect(holder.fake!.requests[0].messages![1].content).toEqual(stamped('What day is it\\?', 'Asia/Tokyo'))
+    const saved = await readConversation((stream[0] as Extract<StreamEvent, { type: 'start' }>).conversation.id)
+    expect(saved.messages[0]).toMatchObject({ role: 'user', content: 'What day is it?', timezone: 'Asia/Tokyo' })
   })
 
   it('streams an error event but keeps the user message when Ollama fails', async () => {

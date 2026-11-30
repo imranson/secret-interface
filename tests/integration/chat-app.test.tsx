@@ -13,6 +13,10 @@ import { warmUpDatabase } from '../helpers/database'
 import { chunk, createFakeOllama, HttpError, type FakeOllama } from '../helpers/fake-ollama'
 import { makeTempDataDir } from '../helpers/temp-data'
 
+/** A user message as the model sees it: stamped with when it was sent. */
+const stamped = (text: string, zone = 'UTC') =>
+  expect.stringMatching(new RegExp(`^\\[Sent \\w+ \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d\\d:\\d\\d \\(${zone}\\)\\]\\n${text}$`))
+
 const holder = vi.hoisted(() => ({ fake: undefined as FakeOllama | undefined, backends: [] as string[] }))
 vi.mock('@/lib/ollama', () => ({
   getOllamaClient: (backend = 'cloud') => {
@@ -217,7 +221,7 @@ describe('ChatApp (UI → API routes → store → Ollama)', () => {
     expect(titles).toContain('Earlier chat')
     expect(await getStore(session.user.id).list()).toHaveLength(2)
     // The new conversation did not include the old one's messages.
-    expect(holder.fake!.requests[0].messages!.map((m) => m.content)).toEqual([DEFAULT_SYSTEM_PROMPT, 'Brand new topic'])
+    expect(holder.fake!.requests[0].messages!.map((m) => m.content)).toEqual([DEFAULT_SYSTEM_PROMPT, stamped('Brand new topic', 'Europe/London')])
   })
 
   it('gives each conversation its own URL', async () => {

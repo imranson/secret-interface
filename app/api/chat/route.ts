@@ -1,5 +1,6 @@
 import { isEmptyMessage, runAgent } from '@/lib/agent'
 import { getConfig, hostFor, isCloudHost, normalizeModelName } from '@/lib/config'
+import { isValidTimeZone } from '@/lib/datetime'
 import { describeError } from '@/lib/errors'
 import { defaultModelFor } from '@/lib/models'
 import { encodeNdjson } from '@/lib/ndjson'
@@ -98,15 +99,15 @@ async function reply(
   const host = hostFor(config, backend)
   const model = normalizeModelName(body.model?.trim() || conversation.model || (await defaultModelFor(backend)), host)
   if (!model) return jsonError(`No model available at ${host}. Is Ollama running there, with a model pulled?`, 400)
+  const timeZone = typeof body.timezone === 'string' && isValidTimeZone(body.timezone) ? body.timezone : undefined
   const now = new Date().toISOString()
-  conversation.messages.push({ role: 'user', content: text, created_at: now })
+  conversation.messages.push({ role: 'user', content: text, created_at: now, ...(timeZone && { timezone: timeZone }) })
   conversation.model = model
   conversation.updated_at = now
   // Persist the user's message before calling the model so it survives failures.
   await store.save(conversation)
 
   const history = [...conversation.messages]
-  const timeZone = typeof body.timezone === 'string' && body.timezone.length < 64 ? body.timezone : undefined
   const abort = new AbortController()
   const onRequestAbort = () => abort.abort()
   request.signal?.addEventListener('abort', onRequestAbort)

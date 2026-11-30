@@ -19,6 +19,8 @@ export interface ChatMessage {
   /** Set on tool messages whose execution failed. */
   tool_error?: boolean
   created_at?: string
+  /** User messages: the sender's IANA time zone, used to stamp the message with its local send time for the model. */
+  timezone?: string
   model?: string
   /** Unknown fields from older conversation files are preserved on save. */
   [extra: string]: unknown
