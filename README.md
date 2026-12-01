@@ -17,6 +17,7 @@ A chat client for Ollama models, built with Next.js, TypeScript, the Ollama JS S
   - The first account registered takes over any conversations and schedules saved before accounts existed
 - Data (accounts, conversations, schedules) lives in PostgreSQL when `DATABASE_URL` is set; otherwise in an embedded PostgreSQL ([PGlite](https://pglite.dev)) under `DATA_DIR/db`. Tables are created on first use
 - Archive / restore: archived conversations leave the history list and open read-only until restored
+- Private mode: press **Private** on a new conversation and nothing in it is saved. The browser holds the conversation and sends it with each message; the server replies and forgets it. It has no URL or history entry, is gone on leaving or reloading, and can't be scheduled
 - Scheduled conversations: write a prompt, press **Repeat**, pick a time. The **Scheduled** tab shows scheduled / unread / completed counts and a status for each schedule, with Run now, Pause and Delete
   - A schedule keeps the server (Cloud / Local) and model it was created with
   - Each schedule owns one conversation: the first run creates it and later runs replace its contents, including any replies. A failed run keeps the last report

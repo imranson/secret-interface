@@ -567,7 +567,8 @@ button:disabled {
 }
 
 .schedule-option[aria-pressed='true'],
-.pill-button[aria-pressed='true'] {
+.pill-button[aria-pressed='true'],
+.ghost-button[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);

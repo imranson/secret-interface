@@ -308,6 +308,87 @@ describe('ChatApp (UI → API routes → store → Ollama)', () => {
     expect(await screen.findByText('First', { selector: '.user-bubble' })).toBeInTheDocument()
   })
 
+  describe('private mode', () => {
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+    it('chats without saving anything, sending the history from the browser', async () => {
+      holder.fake!.push(
+        { chunks: [chunk.content('First secret answer.'), chunk.done()] },
+        { chunks: [chunk.content('Second secret answer.'), chunk.done()] },
+      )
+      const user = renderApp()
+      const toggle = screen.getByRole('button', { name: 'Private' })
+      await user.click(toggle)
+      expect(toggle).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('heading', { name: 'Off the record.' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Repeat/ })).toBeDisabled()
+
+      await send(user, 'First secret')
+      await screen.findByText('First secret answer.')
+      await idle()
+      await send(user, 'Second secret')
+      await screen.findByText('Second secret answer.')
+      await idle()
+
+      expect(screen.getByRole('heading', { level: 1, name: 'First secret' })).toBeInTheDocument()
+      expect(holder.fake!.requests[1].messages!.slice(1)).toEqual([
+        { role: 'user', content: stamped('First secret', browserZone) },
+        { role: 'assistant', content: 'First secret answer.' },
+        { role: 'user', content: stamped('Second secret', browserZone) },
+      ])
+      expect(window.location.pathname).toBe('/')
+      expect(within(sidebar()).queryByRole('link', { name: 'First secret' })).not.toBeInTheDocument()
+      expect(await getStore(session.user.id).list()).toEqual([])
+    })
+
+    it('edits a private message and regenerates the reply', async () => {
+      holder.fake!.push(
+        { chunks: [chunk.content('Original answer.'), chunk.done()] },
+        { chunks: [chunk.content('Revised answer.'), chunk.done()] },
+      )
+      const user = renderApp()
+      await user.click(screen.getByRole('button', { name: 'Private' }))
+      await send(user, 'Original question')
+      await screen.findByText('Original answer.')
+      await idle()
+
+      await user.click(screen.getByRole('button', { name: 'Edit message' }))
+      const box = screen.getByRole('textbox', { name: 'Edit message' })
+      await user.clear(box)
+      await user.type(box, 'Revised question{Enter}')
+      await screen.findByText('Revised answer.')
+      await idle()
+
+      expect(screen.queryByText('Original answer.')).not.toBeInTheDocument()
+      expect(holder.fake!.requests[1].messages!.slice(1)).toEqual([{ role: 'user', content: stamped('Revised question', browserZone) }])
+      expect(await getStore(session.user.id).list()).toEqual([])
+    })
+
+    it('discards the private conversation when leaving it', async () => {
+      await seedConversation('Saved chat')
+      holder.fake!.push({ chunks: [chunk.content('Hush.'), chunk.done()] })
+      const user = renderApp()
+      await user.click(screen.getByRole('button', { name: 'Private' }))
+      await send(user, 'Whisper')
+      await screen.findByText('Hush.')
+      await idle()
+
+      // Turning it off starts a fresh, saved conversation.
+      await user.click(screen.getByRole('button', { name: 'Private' }))
+      expect(screen.getByRole('button', { name: 'Private' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('heading', { name: 'Nice to meet you, stranger.' })).toBeInTheDocument()
+      expect(screen.queryByText('Hush.')).not.toBeInTheDocument()
+
+      // Opening a saved conversation leaves private mode too.
+      await user.click(screen.getByRole('button', { name: 'Private' }))
+      await user.click(within(sidebar()).getByRole('link', { name: 'Saved chat' }))
+      expect(await screen.findByText('Saved chat', { selector: '.user-bubble' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Private' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('link', { name: /New conversation/ }))
+      expect(screen.getByRole('button', { name: 'Private' })).toHaveAttribute('aria-pressed', 'false')
+    })
+  })
+
   it('reports a conversation URL that does not exist and starts afresh', async () => {
     window.history.replaceState(null, '', '/c/missing')
     holder.fake!.push({ chunks: [chunk.content('Fresh start.'), chunk.done()] })

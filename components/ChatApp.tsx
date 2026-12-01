@@ -29,7 +29,7 @@ import {
 } from '@/lib/types'
 import { Composer } from './Composer'
 import { ContextMeter } from './ContextMeter'
-import { ArchiveIcon, RepeatIcon, RestoreIcon, SidebarIcon } from './Icons'
+import { ArchiveIcon, LockIcon, RepeatIcon, RestoreIcon, SidebarIcon } from './Icons'
 import { MessageList } from './MessageList'
 import { SchedulePicker } from './SchedulePicker'
 import { Sidebar, type SidebarView } from './Sidebar'
@@ -150,6 +150,8 @@ export function ChatApp({
   const [lastUsage, setLastUsage] = useState<{ prompt_tokens: number; completion_tokens: number } | null>(null)
   // Set while the composer is scheduling its text rather than sending it.
   const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft | null>(null)
+  // Private conversations live only in this page's state; the server never saves them.
+  const [privateMode, setPrivateMode] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
   // The conversation shown or being loaded. Clicks update it and the URL together, so the view only follows the URL
@@ -280,6 +282,7 @@ export function ChatApp({
       return
     }
     resetView()
+    setPrivateMode(false)
     viewIdRef.current = id
     const run = runRef.current
     setLoading(true)
@@ -364,15 +367,19 @@ export function ChatApp({
     message,
     conversationId,
     editIndex,
+    history,
     rollback,
   }: {
     message: string
     conversationId: string | null
     editIndex?: number
+    /** Set for a private conversation: the messages so far, which the server replies to without saving. */
+    history?: ChatMessage[]
     /** Restores the message list if the request is rejected before anything is saved. */
     rollback: () => void
   }) => {
     const run = ++runRef.current
+    const isPrivate = history !== undefined
     const isNew = conversationId === null
     const controller = new AbortController()
     abortRef.current = controller
@@ -391,6 +398,7 @@ export function ChatApp({
           backend,
           timezone: browserTimeZone(),
           ...(editIndex !== undefined && { editIndex }),
+          ...(isPrivate && { private: true, history }),
         },
         controller.signal,
       )
@@ -399,6 +407,11 @@ export function ChatApp({
         switch (event.type) {
           case 'start':
             started = true
+            // A private conversation gets no URL or sidebar entry: there is nothing to come back to.
+            if (isPrivate) {
+              setCurrent((c) => ({ ...c, title: event.conversation.title }))
+              break
+            }
             viewIdRef.current = event.conversation.id
             setCurrent((c) => ({ ...c, id: event.conversation.id, title: event.conversation.title }))
             // Give a new conversation its own URL without remounting anything or adding a history entry.
@@ -415,7 +428,7 @@ export function ChatApp({
             setError(event.message)
             break
           case 'done':
-            setConversations((list) => upsertConversation(list, event.conversation))
+            if (!isPrivate) setConversations((list) => upsertConversation(list, event.conversation))
             break
           default:
             setCurrent((c) => ({ ...c, messages: applyStreamEvent(c.messages, event) }))
@@ -425,9 +438,10 @@ export function ChatApp({
       if (run !== runRef.current) return
       if (controller.signal.aborted) {
         // Stopped by the user: the server saves the partial reply; refresh the sidebar order.
-        listConversations()
-          .then(setConversations)
-          .catch(() => {})
+        if (!isPrivate)
+          listConversations()
+            .then(setConversations)
+            .catch(() => {})
       } else if (!started) {
         // Rejected before anything was saved: put the message list back and give the text back.
         rollback()
@@ -446,12 +460,19 @@ export function ChatApp({
   const send = async () => {
     const text = draft.trim()
     if (!text || streaming || current.archived || loading) return
-    const userMessage: ChatMessage = { role: 'user', content: text, created_at: new Date().toISOString() }
+    const timezone = browserTimeZone()
+    const userMessage: ChatMessage = {
+      role: 'user',
+      content: text,
+      created_at: new Date().toISOString(),
+      ...(timezone && { timezone }),
+    }
     setCurrent((c) => ({ ...c, messages: [...c.messages, userMessage] }))
     setDraft('')
     await streamReply({
       message: text,
       conversationId: current.id,
+      ...(privateMode && { history: current.messages }),
       rollback: () => {
         setCurrent((c) => ({ ...c, messages: c.messages.filter((m) => m !== userMessage) }))
         setDraft((d) => d || text)
@@ -462,7 +483,7 @@ export function ChatApp({
   /** Replaces a user message and regenerates the reply after it. */
   const editMessage = async (index: number, newText: string) => {
     const text = newText.trim()
-    if (!text || streaming || current.archived || loading || current.id === null) return
+    if (!text || streaming || current.archived || loading || (current.id === null && !privateMode)) return
     const original = current.messages
     const edited: ChatMessage = { ...current.messages[index], content: text }
     setCurrent((c) => ({ ...c, messages: [...c.messages.slice(0, index), edited] }))
@@ -470,8 +491,18 @@ export function ChatApp({
       message: text,
       conversationId: current.id,
       editIndex: index,
+      ...(privateMode && { history: original }),
       rollback: () => setCurrent((c) => ({ ...c, messages: original })),
     })
+  }
+
+  /** Starts a fresh private or saved conversation. Leaving a private one discards it. */
+  const togglePrivate = () => {
+    const next = !privateMode
+    newConversation()
+    setPrivateMode(next)
+    if (next) setScheduleDraft(null)
+    if (routeId) router.push('/')
   }
 
   const timezone = browserTimeZone() ?? 'UTC'
@@ -507,7 +538,12 @@ export function ChatApp({
       .then(() => window.location.assign('/login'))
       .catch((e) => setError(`Could not sign out: ${messageOf(e)}`))
 
-  const empty = (
+  const empty = privateMode ? (
+    <div className="empty">
+      <h1 className="empty-title">Off the record.</h1>
+      <p className="empty-sub">This conversation won’t be saved. It’s gone once you leave it or reload the page.</p>
+    </div>
+  ) : (
     <div className="empty">
       <h1 className="empty-title">Nice to meet you, stranger.</h1>
       <p className="empty-sub">Ask anything. I can search the web, read pages, and check today’s date.</p>
@@ -552,7 +588,26 @@ export function ChatApp({
           >
             <SidebarIcon />
           </button>
-          <h1 className="topbar-title">{current.title}</h1>
+          <h1 className="topbar-title">
+            {privateMode && !current.messages.length ? 'Private conversation' : current.title}
+          </h1>
+          {!current.id && !loading && (
+            <button
+              type="button"
+              className="ghost-button"
+              aria-pressed={privateMode}
+              onClick={togglePrivate}
+              title={
+                privateMode
+                  ? current.messages.length
+                    ? 'Leave private mode; this conversation will be discarded'
+                    : 'Leave private mode'
+                  : 'Start a conversation that isn’t saved'
+              }
+            >
+              <LockIcon /> Private
+            </button>
+          )}
           {current.id &&
             (current.archived ? (
               <button type="button" className="ghost-button" onClick={() => restore(current.id!)}>
@@ -614,6 +669,12 @@ export function ChatApp({
               </button>
             </div>
           )}
+          {privateMode && (
+            <p className="schedule-note" role="status">
+              <LockIcon width={13} height={13} />
+              Private: not saved, and gone once you leave or reload.
+            </p>
+          )}
           {openSchedule && !current.archived && (
             <p className="schedule-note" role="status">
               <RepeatIcon width={13} height={13} />
@@ -649,8 +710,8 @@ export function ChatApp({
                   type="button"
                   className="pill-button"
                   aria-pressed={scheduleDraft !== null}
-                  title="Run this prompt on a schedule"
-                  disabled={streaming}
+                  title={privateMode ? 'Schedules are saved, so aren’t available in private mode' : 'Run this prompt on a schedule'}
+                  disabled={streaming || (privateMode && !scheduleDraft)}
                   onClick={() => (scheduleDraft ? setScheduleDraft(null) : startScheduling())}
                 >
                   <RepeatIcon width={13} height={13} /> Repeat

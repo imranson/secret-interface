@@ -82,6 +82,13 @@ export interface ChatRequestBody {
    * appending the new user message. The edited message and everything after it are replaced.
    */
   editIndex?: number
+  /**
+   * A private conversation is never saved: the server replies to `history` (the conversation so far, which the
+   * browser keeps) and forgets it. It has no `conversationId`.
+   */
+  private?: boolean
+  /** Private conversations only: the messages before this one (before `editIndex` is applied). */
+  history?: ChatMessage[]
 }
 
 /** When a schedule runs. `time` is `HH:MM` wall-clock time in `timezone`, so it stays put across daylight saving. */

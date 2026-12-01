@@ -1,8 +1,52 @@
 import type { Message } from 'ollama'
 import { sentTimestamp } from './datetime'
-import type { ChatMessage, Role } from './types'
+import type { ChatMessage, Role, ToolCallRecord } from './types'
 
 const ROLES: ReadonlySet<string> = new Set<Role>(['system', 'user', 'assistant', 'tool'])
+
+const CLIENT_ROLES: ReadonlySet<string> = new Set<Role>(['user', 'assistant', 'tool'])
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const optionalString = (value: unknown) => value === undefined || typeof value === 'string'
+
+function parseToolCall(raw: unknown): ToolCallRecord | null {
+  if (!isRecord(raw) || !isRecord(raw.function) || typeof raw.function.name !== 'string') return null
+  const args = raw.function.arguments ?? {}
+  if (!isRecord(args)) return null
+  return { function: { name: raw.function.name, arguments: args } }
+}
+
+function parseClientMessage(raw: unknown): ChatMessage | null {
+  if (!isRecord(raw) || typeof raw.role !== 'string' || !CLIENT_ROLES.has(raw.role)) return null
+  if (typeof raw.content !== 'string') return null
+  const { thinking, tool_name, created_at, timezone } = raw
+  if (![thinking, tool_name, created_at, timezone].every(optionalString)) return null
+  if (raw.tool_calls !== undefined && !Array.isArray(raw.tool_calls)) return null
+  const toolCalls = ((raw.tool_calls as unknown[] | undefined) ?? []).map(parseToolCall)
+  if (toolCalls.includes(null)) return null
+  const message: ChatMessage = { role: raw.role as Role, content: raw.content }
+  if (thinking) message.thinking = thinking as string
+  if (toolCalls.length) message.tool_calls = toolCalls as ToolCallRecord[]
+  if (tool_name) message.tool_name = tool_name as string
+  if (raw.tool_error === true) message.tool_error = true
+  if (created_at) message.created_at = created_at as string
+  if (timezone) message.timezone = timezone as string
+  return message
+}
+
+/**
+ * Validates a conversation sent by the browser (a private conversation, which the server never stores), keeping only
+ * the fields the model needs. System messages are refused so the configured system prompt always applies. Null if
+ * anything is malformed.
+ */
+export function parseClientHistory(raw: unknown): ChatMessage[] | null {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return null
+  const messages = raw.map(parseClientMessage)
+  return messages.includes(null) ? null : (messages as ChatMessage[])
+}
 
 /**
  * Converts stored messages into the payload sent to Ollama.

@@ -85,6 +85,20 @@ export function summarize(conversation: Conversation): ConversationSummary {
   return { ...rest, message_count: messages.filter((m) => m.role === 'user' || m.role === 'assistant').length }
 }
 
+/** A new, empty conversation. Nothing is stored until it is saved. */
+export function newConversation(init: { model?: string; title?: string } = {}): Conversation {
+  const now = new Date().toISOString()
+  return {
+    id: newConversationId(),
+    title: init.title ?? 'New conversation',
+    created_at: now,
+    updated_at: now,
+    model: init.model,
+    archived: false,
+    messages: [],
+  }
+}
+
 const SUMMARY_COLUMNS = 'id, title, model, archived, created_at, updated_at, message_count'
 const INSERT = `INSERT INTO conversations (id, title, model, archived, created_at, updated_at, message_count, messages, user_id)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`
@@ -143,16 +157,7 @@ export class ConversationStore {
   ) {}
 
   create(init: { model?: string; title?: string } = {}): Conversation {
-    const now = new Date().toISOString()
-    return {
-      id: newConversationId(),
-      title: init.title ?? 'New conversation',
-      created_at: now,
-      updated_at: now,
-      model: init.model,
-      archived: false,
-      messages: [],
-    }
+    return newConversation(init)
   }
 
   async list(archived = false): Promise<ConversationSummary[]> {

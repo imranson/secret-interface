@@ -4,10 +4,11 @@ import { isValidTimeZone } from '@/lib/datetime'
 import { describeError } from '@/lib/errors'
 import { defaultModelFor } from '@/lib/models'
 import { encodeNdjson } from '@/lib/ndjson'
+import { parseClientHistory } from '@/lib/history'
 import { getOllamaClient } from '@/lib/ollama'
 import { requestUser, unauthorized } from '@/lib/auth'
 import { beginChat, endChat } from '@/lib/run-state'
-import { getStore, isValidConversationId, summarize } from '@/lib/store'
+import { getStore, isValidConversationId, newConversation, summarize } from '@/lib/store'
 import { deriveTitle } from '@/lib/title'
 import {
   isBackend,
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
     return jsonError('Invalid edit index', 400)
   }
   if (body.backend !== undefined && !isBackend(body.backend)) return jsonError('Invalid backend', 400)
+  if (body.private !== undefined && typeof body.private !== 'boolean') return jsonError('Invalid private flag', 400)
+  if (body.private && body.conversationId) return jsonError('Private conversations are not saved, so have no id', 400)
+  if (!body.private && body.history !== undefined) return jsonError('History is only sent for private conversations', 400)
 
   const config = getConfig()
   if (isCloudHost(hostFor(config, body.backend)) && !config.apiKey) {
@@ -78,9 +82,18 @@ async function reply(
   release: () => void,
 ) {
   const config = getConfig()
-  const store = getStore(userId)
+  // A private conversation never touches the database: the browser sends it in full each time and keeps it.
+  const save = body.private ? async () => {} : (c: Conversation) => getStore(userId).save(c)
   let conversation: Conversation
-  if (body.conversationId) {
+  if (body.private) {
+    const history = parseClientHistory(body.history)
+    if (!history) return jsonError('Invalid history', 400)
+    if (body.editIndex !== undefined && body.editIndex > history.length) return jsonError('Edit index out of range', 400)
+    const messages = history.slice(0, body.editIndex)
+    const firstUser = messages.find((m) => m.role === 'user')
+    conversation = { ...newConversation({ title: deriveTitle(firstUser?.content ?? text) }), messages }
+  } else if (body.conversationId) {
+    const store = getStore(userId)
     const existing = await store.get(body.conversationId)
     if (!existing) return jsonError('Conversation not found', 404)
     if (existing.archived) return jsonError('Conversation is archived; restore it to continue', 409)
@@ -92,7 +105,7 @@ async function reply(
     }
   } else {
     if (body.editIndex !== undefined) return jsonError('Edit index requires a conversation', 400)
-    conversation = store.create({ title: deriveTitle(text) })
+    conversation = newConversation({ title: deriveTitle(text) })
   }
 
   const backend = body.backend ?? 'cloud'
@@ -105,7 +118,7 @@ async function reply(
   conversation.model = model
   conversation.updated_at = now
   // Persist the user's message before calling the model so it survives failures.
-  await store.save(conversation)
+  await save(conversation)
 
   const history = [...conversation.messages]
   const abort = new AbortController()
@@ -146,7 +159,7 @@ async function reply(
         conversation.messages.push(...produced.filter((m) => !isEmptyMessage(m)))
         conversation.updated_at = new Date().toISOString()
         try {
-          await store.save(conversation)
+          await save(conversation)
         } catch (error) {
           send({ type: 'error', message: `Could not save the conversation: ${describeError(error)}` })
         }
