@@ -113,18 +113,42 @@ describe('runAgent', () => {
     const fake = createFakeOllama([
       {
         chunks: [
-          chunk.toolCall('get_current_datetime', { timezone: 'UTC' }),
+          chunk.toolCall('web_search', { query: 'ollama' }),
           chunk.toolCall('web_fetch', { url: 'https://example.com' }),
           chunk.done(),
         ],
       },
       { chunks: [chunk.content('Done.'), chunk.done()] },
     ])
-    const { output, events } = await run(fake, { now: () => new Date('2026-01-01T00:00:00Z') })
+    const { output, events } = await run(fake)
     const results = events.filter((e) => e.type === 'tool_result')
-    expect(results.map((e) => e.name)).toEqual(['get_current_datetime', 'web_fetch'])
-    expect(output.filter((m) => m.role === 'tool').map((m) => m.tool_name)).toEqual(['get_current_datetime', 'web_fetch'])
-    expect(output[1].content).toContain('2026-01-01T00:00:00+00:00')
+    expect(results.map((e) => e.name)).toEqual(['web_search', 'web_fetch'])
+    expect(output.filter((m) => m.role === 'tool').map((m) => m.tool_name)).toEqual(['web_search', 'web_fetch'])
+    expect(output[1].content).toContain('Ollama runs models')
+  })
+
+  it('runs only the first web search of a turn and skips the rest', async () => {
+    const fake = createFakeOllama([
+      {
+        chunks: [
+          chunk.toolCall('web_search', { query: 'first' }),
+          chunk.toolCall('web_fetch', { url: 'https://example.com' }),
+          chunk.toolCall('web_search', { query: 'second' }),
+          chunk.done(),
+        ],
+      },
+      { chunks: [chunk.content('Done.'), chunk.done()] },
+    ])
+    const { output } = await run(fake)
+    expect(fake.client.webSearch).toHaveBeenCalledTimes(1)
+    expect(fake.client.webSearch).toHaveBeenCalledWith({ query: 'first', max_results: 5 })
+    const tools = output.filter((m) => m.role === 'tool')
+    expect(tools.map((m) => [m.tool_name, !!m.tool_error])).toEqual([
+      ['web_search', false],
+      ['web_fetch', false],
+      ['web_search', true],
+    ])
+    expect(tools[2].content).toMatch(/one at a time/)
   })
 
   it('marks failed tool results', async () => {

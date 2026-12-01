@@ -75,7 +75,7 @@ export interface ChatRequestBody {
   model?: string
   /** Defaults to `cloud`. */
   backend?: Backend
-  /** The browser's IANA time zone, used by the datetime tool. */
+  /** The browser's IANA time zone, used to timestamp the user's message. */
   timezone?: string
   /**
    * When editing a message, the index in the stored conversation at which to drop messages before

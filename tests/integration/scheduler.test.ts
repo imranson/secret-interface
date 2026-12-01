@@ -89,14 +89,14 @@ describe('a recurring run', () => {
   })
 
   it('sends the prompt on its own, with the schedule’s model, thinking and time zone', async () => {
-    holder.fake!.push({ chunks: [chunk.toolCall('get_current_datetime', {}), chunk.done()] }, report('Done'))
+    holder.fake!.push(report('Done'))
     const { id } = await dueSchedule({
       model: 'gpt-oss:120b',
       think: 'high',
       rule: { ...rule, timezone: 'Asia/Tokyo' },
     })
 
-    const after = await runNow(id)
+    await runNow(id)
 
     expect(holder.fake!.requests[0]).toMatchObject({
       model: 'gpt-oss:120b',
@@ -106,9 +106,6 @@ describe('a recurring run', () => {
         { role: 'user', content: stamped('Daily news', 'Asia/Tokyo') },
       ],
     })
-    const saved = await conversations().get(after.conversationId!)
-    expect(saved!.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
-    expect(saved!.messages[2].content).toContain('Asia/Tokyo')
   })
 
   it('refreshes the same conversation on every later run, so one schedule owns one conversation', async () => {

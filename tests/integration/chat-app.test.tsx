@@ -156,9 +156,9 @@ describe('ChatApp (UI → API routes → store → Ollama)', () => {
     expect(window.localStorage.getItem('secret-interface.think')).toBe('high')
   })
 
-  it('streams tool calls (web search, web fetch, datetime) with their results', async () => {
+  it('streams tool calls (web search, web fetch) with their results', async () => {
     holder.fake!.push(
-      { chunks: [chunk.toolCall('get_current_datetime', {}), chunk.toolCall('web_search', { query: 'ollama news' }), chunk.done()] },
+      { chunks: [chunk.toolCall('web_search', { query: 'ollama news' }), chunk.done()] },
       { chunks: [chunk.toolCall('web_fetch', { url: 'https://ollama.com/blog' }), chunk.done()] },
       { chunks: [chunk.content('Latest news summarised.'), chunk.done()] },
     )
@@ -170,7 +170,6 @@ describe('ChatApp (UI → API routes → store → Ollama)', () => {
     const reply = screen.getByRole('article', { name: 'Assistant message' })
     const cards = within(reply).getAllByRole('button', { expanded: false })
     expect(cards.map((c) => c.textContent)).toEqual([
-      'Checked the date and time',
       'Searched the web for “ollama news”',
       'Read ollama.com',
     ])

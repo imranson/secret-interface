@@ -1,8 +1,12 @@
 import type { AbortableAsyncIterator, ChatRequest, ChatResponse, Tool } from 'ollama'
 import { toOllamaMessages } from './history'
 import type { OllamaClient } from './ollama'
-import { executeTool, parseToolArguments, TOOL_DEFINITIONS } from './tools'
+import { WEB_SEARCH } from './tool-definitions'
+import { executeTool, parseToolArguments, TOOL_DEFINITIONS, type ToolResult } from './tools'
 import type { ChatMessage, StreamEvent, ThinkOption, ToolCallRecord } from './types'
+
+const SKIPPED_SEARCH =
+  'Error: skipped. Web searches run one at a time; read the previous search results, then search again if still needed.'
 
 export type AgentEvent = Extract<
   StreamEvent,
@@ -24,7 +28,6 @@ export interface RunAgentOptions {
    * while streaming), so callers can persist partial output if the run is aborted or fails.
    */
   output: ChatMessage[]
-  now?: () => Date
 }
 
 const UNSUPPORTED_THINKING = /does not support think|thinking is not supported/i
@@ -127,8 +130,14 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
     if (calls.length === 0 || signal?.aborted) return
 
     // Run this turn's tools concurrently but report results in call order. Results are recorded even
-    // if the run is aborted meanwhile, so the saved history never has unanswered tool calls.
-    const pending = calls.map((call) => executeTool(call, { client, timeZone: opts.timeZone, now: opts.now }))
+    // if the run is aborted meanwhile, so the saved history never has unanswered tool calls. Searches
+    // are sequential: only a turn's first web_search runs, and the rest are answered with an error.
+    const firstSearch = calls.findIndex((call) => call.function.name === WEB_SEARCH)
+    const pending = calls.map((call, i) =>
+      call.function.name === WEB_SEARCH && i !== firstSearch
+        ? Promise.resolve<ToolResult>({ content: SKIPPED_SEARCH, error: true })
+        : executeTool(call, { client }),
+    )
     for (const [i, call] of calls.entries()) {
       const result = await pending[i]
       output.push({

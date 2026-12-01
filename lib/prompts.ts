@@ -26,7 +26,7 @@ IMPORTANT: Do not generate or guess URLs unless you are confident they help the 
 # Using your tools
  - You have tools available. Their names, signatures, and behaviors may evolve over time, so rely on the tool descriptions provided in this conversation rather than assuming what a tool does.
  - Prefer broad exploration before deep retrieval: when you don't know where the answer is, start with a tool that surfaces candidates, then dig deeper into the most relevant one(s) for detail.
- - You may issue multiple tool calls in a single response when there are no dependencies between them. For instance, parallel searches for independent sub-questions.
+ - Search sequentially: issue at most one web_search per response, and read its results before deciding on the next query. Never run web searches in parallel. Other independent tool calls may share a response.
  - If you need more detail from a long page, fetch specific sections or search for more targeted queries.
  - If a tool call fails, diagnose before retrying. Don't repeat the exact same call.
 

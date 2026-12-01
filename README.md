@@ -7,7 +7,7 @@ A chat client for Ollama models, built with Next.js, TypeScript, the Ollama JS S
 - Streaming chat: thinking tokens, answer tokens and tool calls stream live over NDJSON
 - Assistant replies rendered as GitHub-flavoured Markdown in Source Serif 4
 - Thinking control (auto / off / on / low / medium / high), falling back automatically for models without thinking
-- Tools: `web_search` and `web_fetch` (Ollama web API), `get_current_datetime` (uses the browser's time zone) and `calculate` ([math.js](https://mathjs.org) expressions, run in a throwaway worker capped at 5s and 256 MB)
+- Tools: `web_search` and `web_fetch` (Ollama web API) and `calculate` ([math.js](https://mathjs.org) expressions, run in a throwaway worker capped at 5s and 256 MB)
 - Default system prompt (`lib/prompts.ts`, override with `SYSTEM_PROMPT`)
 - Conversation history with a new-conversation button and model picker; the sidebar collapses from the top bar (remembered in a cookie)
 - Cloud / Local switch: picks which Ollama server lists the models and answers. The choice, and the model picked on each, are remembered in the browser. Local model names keep their `:cloud`/`-cloud` suffix, which a local server needs to proxy cloud models. Web search and fetch always go through ollama.com, so they still need `OLLAMA_API_KEY`; a local server never receives the key

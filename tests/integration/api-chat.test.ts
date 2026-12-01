@@ -189,14 +189,9 @@ describe('POST /api/chat', () => {
     expect(holder.fake!.client.chat).not.toHaveBeenCalled()
   })
 
-  it('passes the browser time zone to the datetime tool', async () => {
-    holder.fake!.push(
-      { chunks: [chunk.toolCall('get_current_datetime', {}), chunk.done()] },
-      { chunks: [chunk.content('It is today.'), chunk.done()] },
-    )
+  it('stamps the user message with the browser time zone', async () => {
+    holder.fake!.push({ chunks: [chunk.content('It is today.'), chunk.done()] })
     const stream = await events(await post({ message: 'What day is it?', timezone: 'Asia/Tokyo' }))
-    const result = stream.find((e) => e.type === 'tool_result') as Extract<StreamEvent, { type: 'tool_result' }>
-    expect(JSON.parse(result.content).timezone).toBe('Asia/Tokyo')
     // The user message keeps the zone it was sent from and reaches the model stamped with that local time.
     expect(holder.fake!.requests[0].messages![1].content).toEqual(stamped('What day is it\\?', 'Asia/Tokyo'))
     const saved = await readConversation((stream[0] as Extract<StreamEvent, { type: 'start' }>).conversation.id)

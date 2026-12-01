@@ -34,16 +34,16 @@ describe('buildDisplayItems', () => {
       {
         role: 'assistant',
         content: '',
-        tool_calls: [search('x'), { function: { name: 'get_current_datetime', arguments: {} } }],
+        tool_calls: [search('x'), { function: { name: 'calculate', arguments: {} } }],
       },
-      { role: 'tool', tool_name: 'get_current_datetime', content: 'now' },
+      { role: 'tool', tool_name: 'calculate', content: 'now' },
       { role: 'tool', tool_name: 'web_search', content: 'found' },
     ])
     const reply = items[1]
     if (reply.kind !== 'assistant') throw new Error('expected assistant')
     expect(reply.parts.map((p) => (p.kind === 'tool' ? [p.name, p.result] : p.kind))).toEqual([
       ['web_search', 'found'],
-      ['get_current_datetime', 'now'],
+      ['calculate', 'now'],
     ])
   })
 

@@ -46,20 +46,20 @@ describe.skipIf(!enabled)('Ollama cloud (live)', { timeout: 120_000 }, () => {
     expect(page.content).toContain('Title:')
   })
 
-  it('completes an agent loop that calls the datetime tool', async () => {
+  it('completes an agent loop that calls the calculator tool', async () => {
     const output: ChatMessage[] = []
     const events: AgentEvent[] = []
     for await (const event of runAgent({
       client,
       model: config.defaultModel,
-      history: [{ role: 'user', content: 'Use the get_current_datetime tool, then tell me what year it is.' }],
+      history: [{ role: 'user', content: 'Use the calculate tool to work out 1234 * 5678, then tell me the result.' }],
       systemPrompt: config.systemPrompt,
       output,
       timeZone: 'Europe/London',
     })) {
       events.push(event)
     }
-    expect(events.some((e) => e.type === 'tool_call' && e.call.function.name === 'get_current_datetime')).toBe(true)
-    expect(output.at(-1)?.content).toContain(String(new Date().getFullYear()))
+    expect(events.some((e) => e.type === 'tool_call' && e.call.function.name === 'calculate')).toBe(true)
+    expect(output.at(-1)?.content).toMatch(/7,?006,?652/)
   })
 })

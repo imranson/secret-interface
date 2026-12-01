@@ -1,11 +1,10 @@
 import { Worker } from 'node:worker_threads'
 import type { WebFetchResponse, WebSearchRequest } from 'ollama'
-import { currentDateTime, isValidTimeZone } from './datetime'
 import type { OllamaClient } from './ollama'
-import { CALCULATE, GET_CURRENT_DATETIME, TOOL_DEFINITIONS, WEB_FETCH, WEB_SEARCH } from './tool-definitions'
+import { CALCULATE, TOOL_DEFINITIONS, WEB_FETCH, WEB_SEARCH } from './tool-definitions'
 import type { ToolCallRecord } from './types'
 
-export { currentDateTime, isValidTimeZone, TOOL_DEFINITIONS }
+export { TOOL_DEFINITIONS }
 
 /** Limits for one calculation, so runaway expressions such as `zeros(1e5, 1e5)` can't hang or crash the server. */
 export const CALCULATION_TIMEOUT_MS = 5_000
@@ -13,9 +12,6 @@ const CALCULATION_MEMORY_MB = 256
 
 export interface ToolContext {
   client: Pick<OllamaClient, 'webSearch' | 'webFetch'>
-  /** Default time zone for the datetime tool (normally the browser's). */
-  timeZone?: string
-  now?: () => Date
 }
 
 export interface ToolResult {
@@ -92,14 +88,6 @@ async function webFetch(args: Record<string, unknown>, ctx: ToolContext): Promis
   return text
 }
 
-function datetime(args: Record<string, unknown>, ctx: ToolContext): string {
-  const requested = typeof args.timezone === 'string' ? args.timezone.trim() : ''
-  if (requested && !isValidTimeZone(requested)) throw new Error(`Unknown time zone "${requested}"`)
-  const fallback =
-    ctx.timeZone && isValidTimeZone(ctx.timeZone) ? ctx.timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone
-  return JSON.stringify(currentDateTime(requested || fallback, ctx.now?.() ?? new Date()), null, 2)
-}
-
 // Runs in a fresh worker per call: expressions such as `config(...)` and `createUnit(...)` mutate the math.js
 // instance, and a worker can be killed when it runs too long or out of memory. Kept as plain source so the
 // bundler leaves it alone. Plain numbers are shown to 15 significant digits (hiding float noise such as
@@ -157,8 +145,6 @@ export async function executeTool(call: ToolCallRecord, ctx: ToolContext): Promi
         return { content: await webSearch(args, ctx) }
       case WEB_FETCH:
         return { content: await webFetch(args, ctx) }
-      case GET_CURRENT_DATETIME:
-        return { content: datetime(args, ctx) }
       case CALCULATE:
         return { content: await calculate(args) }
       default:

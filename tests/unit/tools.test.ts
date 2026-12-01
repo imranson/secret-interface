@@ -1,18 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CALCULATE, GET_CURRENT_DATETIME, TOOL_DEFINITIONS, WEB_FETCH, WEB_SEARCH } from '@/lib/tool-definitions'
-import {
-  CALCULATION_TIMEOUT_MS,
-  currentDateTime,
-  executeTool,
-  parseToolArguments,
-} from '@/lib/tools'
+import { currentDateTime } from '@/lib/datetime'
+import { CALCULATE, TOOL_DEFINITIONS, WEB_FETCH, WEB_SEARCH } from '@/lib/tool-definitions'
+import { CALCULATION_TIMEOUT_MS, executeTool, parseToolArguments } from '@/lib/tools'
 import { createFakeOllama } from '../helpers/fake-ollama'
 
 const call = (name: string, args: unknown) => ({ function: { name, arguments: args as Record<string, unknown> } })
 
 describe('tool definitions', () => {
-  it('exposes web search, web fetch, datetime and calculator tools', () => {
-    expect(TOOL_DEFINITIONS.map((t) => t.function.name)).toEqual([WEB_SEARCH, WEB_FETCH, GET_CURRENT_DATETIME, CALCULATE])
+  it('exposes web search, web fetch and calculator tools', () => {
+    expect(TOOL_DEFINITIONS.map((t) => t.function.name)).toEqual([WEB_SEARCH, WEB_FETCH, CALCULATE])
     for (const tool of TOOL_DEFINITIONS) {
       expect(tool.type).toBe('function')
       expect(tool.function.description).toBeTruthy()
@@ -121,7 +117,7 @@ describe('web_fetch', () => {
   })
 })
 
-describe('get_current_datetime', () => {
+describe('currentDateTime', () => {
   const now = new Date('2026-09-27T16:45:30Z')
 
   it('formats a moment in a given time zone', () => {
@@ -135,28 +131,6 @@ describe('get_current_datetime', () => {
     })
     expect(currentDateTime('UTC', now).utc_offset).toBe('+00:00')
     expect(currentDateTime('Asia/Kolkata', now).local_iso).toBe('2026-09-27T22:15:30+05:30')
-  })
-
-  it("uses the user's time zone by default and the model's when given", async () => {
-    const { client } = createFakeOllama()
-    const ctx = { client, timeZone: 'America/New_York', now: () => now }
-    const byDefault = JSON.parse((await executeTool(call(GET_CURRENT_DATETIME, {}), ctx)).content)
-    expect(byDefault.timezone).toBe('America/New_York')
-    expect(byDefault.local_iso).toBe('2026-09-27T12:45:30-04:00')
-
-    const explicit = JSON.parse((await executeTool(call(GET_CURRENT_DATETIME, { timezone: 'Asia/Tokyo' }), ctx)).content)
-    expect(explicit.local_iso).toBe('2026-09-28T01:45:30+09:00')
-    expect(explicit.day_of_week).toBe('Monday')
-  })
-
-  it('rejects unknown time zones from the model, and ignores a bad default', async () => {
-    const { client } = createFakeOllama()
-    const bad = await executeTool(call(GET_CURRENT_DATETIME, { timezone: 'Mars/Olympus' }), { client })
-    expect(bad).toEqual({ content: 'Error: Unknown time zone "Mars/Olympus"', error: true })
-
-    const fallback = await executeTool(call(GET_CURRENT_DATETIME, {}), { client, timeZone: 'Nope/Nope', now: () => now })
-    expect(fallback.error).toBeUndefined()
-    expect(JSON.parse(fallback.content).timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
   })
 })
 
@@ -220,7 +194,7 @@ describe('unknown tools', () => {
     const result = await executeTool(call('launch_rockets', {}), { client })
     expect(result.error).toBe(true)
     expect(result.content).toContain('unknown tool "launch_rockets"')
-    expect(result.content).toContain('web_search, web_fetch, get_current_datetime, calculate')
+    expect(result.content).toContain('web_search, web_fetch, calculate')
   })
 
   it('accepts string-encoded arguments', async () => {

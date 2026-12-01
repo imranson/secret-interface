@@ -5,7 +5,6 @@ import type { Tool } from 'ollama'
 
 export const WEB_SEARCH = 'web_search'
 export const WEB_FETCH = 'web_fetch'
-export const GET_CURRENT_DATETIME = 'get_current_datetime'
 export const CALCULATE = 'calculate'
 
 export const TOOL_DEFINITIONS: Tool[] = [
@@ -13,7 +12,9 @@ export const TOOL_DEFINITIONS: Tool[] = [
     type: 'function',
     function: {
       name: WEB_SEARCH,
-      description: 'Search the web and return the most relevant results with page excerpts.',
+      description:
+        'Search the web and return the most relevant results with page excerpts. Call it at most once per ' +
+        'response and wait for its results before searching again; extra searches in the same response are skipped.',
       parameters: {
         type: 'object',
         required: ['query'],
@@ -37,22 +38,6 @@ export const TOOL_DEFINITIONS: Tool[] = [
         required: ['url'],
         properties: {
           url: { type: 'string', description: 'Absolute http(s) URL to fetch.' },
-        },
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: GET_CURRENT_DATETIME,
-      description: "Get the current date, time and day of the week, in the user's time zone by default.",
-      parameters: {
-        type: 'object',
-        properties: {
-          timezone: {
-            type: 'string',
-            description: 'Optional IANA time zone such as "Europe/London" or "America/New_York".',
-          },
         },
       },
     },
